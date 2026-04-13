@@ -1,0 +1,54 @@
+{
+  "bot": {
+    "prefix": "!",
+    "ownerNumber": "94XXXXXXXXX",
+    "sessionName": "sp-md-bot",
+    "pairingCode": true,
+    "phoneNumber": "94XXXXXXXXX"
+  },
+  "dashboard": {
+    "port": 3000,
+    "password": "admin123"
+  },
+  "ai": {
+    "enabled": false,
+    "model": "claude-sonnet-4-20250514",
+    "provider": "anthropic",
+    "systemPrompt": "You are SP Bot, a helpful WhatsApp assistant. Be friendly, concise, and support both Sinhala and English.",
+    "memoryEnabled": true,
+    "maxMemoryMessages": 20,
+    "respondInGroups": true,
+    "respondInDMs": true,
+    "groupMentionOnly": true,
+    "apiKeys": {
+      "anthropic": "YOUR_ANTHROPIC_API_KEY",
+      "google": "YOUR_GOOGLE_API_KEY",
+      "openai": "YOUR_OPENAI_API_KEY"
+    }
+  },
+  "groups": {
+    "linkDelete": {
+      "enabled": true,
+      "deleteWaLinks": true,
+      "deleteChatLinks": true,
+      "deleteAllUrls": false,
+      "warnBeforeDelete": true,
+      "warnMessage": "⚠️ Links are not allowed in this group!",
+      "exemptAdmins": true
+    },
+    "antiSpam": {
+      "enabled": true,
+      "maxMessages": 10,
+      "intervalSeconds": 10,
+      "warnMessage": "⚠️ Please don't spam!"
+    },
+    "welcome": {
+      "enabled": false,
+      "message": "👋 Welcome to the group, @{name}! Please read the group rules."
+    }
+  },
+  "broadcast": {
+    "delayBetweenMessages": 5000,
+    "targetGroups": []
+  }
+}

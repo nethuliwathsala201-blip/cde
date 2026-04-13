@@ -1,0 +1,26 @@
+{
+  "name": "sp-md-bot",
+  "version": "2.0.0",
+  "description": "SP MD WhatsApp Bot with AI Agent & Dashboard",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.0",
+    "axios": "^1.6.0",
+    "express": "^4.18.2",
+    "qrcode-terminal": "^0.12.0",
+    "pino": "^8.15.0",
+    "pino-pretty": "^10.2.0",
+    "socket.io": "^4.6.1",
+    "cors": "^2.8.5",
+    "@google/generative-ai": "^0.2.1",
+    "openai": "^4.20.0",
+    "@anthropic-ai/sdk": "^0.20.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  }
+}

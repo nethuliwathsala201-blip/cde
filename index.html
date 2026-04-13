@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SP MD BOT Dashboard</title>
+<script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+<style>
+  :root {
+    --bg: #0f0f0f;
+    --bg2: #1a1a1a;
+    --bg3: #242424;
+    --border: #2e2e2e;
+    --text: #e8e8e8;
+    --text2: #888;
+    --text3: #555;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --blue: #3b82f6;
+    --purple: #8b5cf6;
+    --accent: #22c55e;
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; display: flex; min-height: 100vh; }
+
+  /* ── Login ── */
+  #login-screen { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+  .login-box { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 40px; width: 320px; text-align: center; }
+  .login-box h1 { font-size: 22px; font-weight: 600; margin-bottom: 6px; }
+  .login-box p { color: var(--text2); margin-bottom: 24px; font-size: 13px; }
+  .login-box input { width: 100%; padding: 10px 14px; background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 14px; margin-bottom: 12px; }
+  .login-box button { width: 100%; padding: 10px; background: var(--accent); border: none; border-radius: var(--radius); color: #000; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .login-error { color: var(--red); font-size: 12px; margin-top: 8px; display: none; }
+
+  /* ── Sidebar ── */
+  #sidebar { width: 220px; background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; }
+  .logo { padding: 20px 16px 16px; border-bottom: 1px solid var(--border); }
+  .logo-name { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 11px; color: var(--text2); margin-top: 3px; }
+  .status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; margin-top: 8px; }
+  .status-badge.connected { background: rgba(34,197,94,0.15); color: var(--green); }
+  .status-badge.disconnected { background: rgba(239,68,68,0.15); color: var(--red); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  nav { padding: 12px 8px; flex: 1; overflow-y: auto; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--radius); cursor: pointer; color: var(--text2); margin-bottom: 2px; font-size: 13px; transition: all 0.15s; }
+  .nav-item:hover { background: var(--bg3); color: var(--text); }
+  .nav-item.active { background: var(--bg3); color: var(--text); font-weight: 500; border-left: 2px solid var(--accent); padding-left: 8px; }
+  .nav-icon { font-size: 15px; width: 18px; text-align: center; }
+  .sidebar-footer { padding: 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text3); }
+
+  /* ── Main ── */
+  #main { margin-left: 220px; flex: 1; padding: 24px; min-height: 100vh; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .page-title { font-size: 18px; font-weight: 600; }
+
+  /* ── Cards ── */
+  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px; margin-bottom: 16px; }
+  .card-title { font-size: 13px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 14px; }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .metric { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; }
+  .metric-label { font-size: 11px; color: var(--text2); margin-bottom: 6px; }
+  .metric-val { font-size: 26px; font-weight: 700; color: var(--text); }
+  .metric-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  /* ── Toggle row ── */
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .toggle-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .toggle-info .label { font-size: 13px; font-weight: 500; }
+  .toggle-info .sublabel { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .toggle { position: relative; width: 38px; height: 22px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .tog-bg { position: absolute; inset: 0; background: var(--bg3); border-radius: 22px; cursor: pointer; border: 1px solid var(--border); transition: 0.2s; }
+  .tog-bg::before { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; background: var(--text3); border-radius: 50%; transition: 0.2s; }
+  .toggle input:checked + .tog-bg { background: var(--accent); border-color: var(--accent); }
+  .toggle input:checked + .tog-bg::before { transform: translateX(16px); background: #000; }
+
+  /* ── Buttons ── */
+  .btn { padding: 8px 16px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 13px; cursor: pointer; transition: 0.15s; }
+  .btn:hover { background: var(--bg3); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 600; }
+  .btn-primary:hover { opacity: 0.85; background: var(--accent); }
+  .btn-danger { border-color: var(--red); color: var(--red); }
+  .btn-danger:hover { background: rgba(239,68,68,0.1); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  /* ── Inputs ── */
+  input[type=text], input[type=password], select, textarea {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: var(--radius);
+    color: var(--text); font-size: 13px; padding: 8px 12px; width: 100%;
+    font-family: inherit; outline: none; transition: border-color 0.15s;
+  }
+  input[type=text]:focus, input[type=password]:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  select option { background: var(--bg2); }
+  textarea { resize: vertical; min-height: 70px; }
+  .form-label { font-size: 12px; color: var(--text2); margin-bottom: 5px; display: block; }
+  .form-group { margin-bottom: 12px; }
+
+  /* ── Groups ── */
+  .group-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--bg3); border-radius: var(--radius); margin-bottom: 6px; }
+  .group-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--purple); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; color: white; flex-shrink: 0; }
+  .group-name { font-weight: 500; font-size: 13px; }
+  .group-meta { font-size: 11px; color: var(--text2); }
+  .badge { padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; }
+  .badge-green { background: rgba(34,197,94,0.15); color: var(--green); }
+  .badge-amber { background: rgba(245,158,11,0.15); color: var(--amber); }
+  .badge-red { background: rgba(239,68,68,0.15); color: var(--red); }
+
+  /* ── Log ── */
+  .log-container { background: #0a0a0a; border-radius: var(--radius); padding: 12px; font-family: 'Courier New', monospace; font-size: 11px; max-height: 300px; overflow-y: auto; border: 1px solid var(--border); }
+  .log-entry { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.03); }
+  .log-entry:last-child { border-bottom: none; }
+  .log-ts { color: var(--text3); margin-right: 8px; }
+  .log-type { font-weight: 700; margin-right: 8px; }
+  .log-type.success { color: var(--green); }
+  .log-type.error { color: var(--red); }
+  .log-type.warn { color: var(--amber); }
+  .log-type.info { color: var(--blue); }
+  .log-type.ai { color: var(--purple); }
+  .log-type.linkdel { color: var(--amber); }
+  .log-type.broadcast { color: var(--blue); }
+  .log-type.config { color: var(--text2); }
+  .log-msg { color: var(--text2); }
+
+  /* ── Mode pill ── */
+  .mode-pills { display: flex; gap: 4px; background: var(--bg3); border-radius: 8px; padding: 3px; }
+  .mode-pill { padding: 5px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; color: var(--text2); transition: 0.15s; border: none; background: transparent; }
+  .mode-pill.active { background: var(--bg2); color: var(--text); font-weight: 500; }
+
+  /* ── 2 col ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .cmd-list { display: flex; flex-direction: column; gap: 4px; }
+  .cmd-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg3); border-radius: var(--radius); }
+  .cmd-name { font-family: monospace; color: var(--accent); font-size: 12px; min-width: 90px; }
+  .cmd-desc { color: var(--text2); font-size: 12px; }
+
+  /* ── Toast ── */
+  #toast { position: fixed; bottom: 24px; right: 24px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 16px; font-size: 13px; z-index: 9999; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+
+  /* ── Checkbox group ── */
+  .check-group { display: flex; flex-direction: column; gap: 8px; }
+  .check-label { display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
+  .check-label input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--accent); flex-shrink: 0; }
+
+  @media (max-width: 768px) {
+    #sidebar { width: 60px; }
+    .nav-item span, .logo-sub, .logo-name, .sidebar-footer { display: none; }
+    #main { margin-left: 60px; }
+    .metrics { grid-template-columns: 1fr 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<div id="login-screen">
+  <div class="login-box">
+    <h1>🤖 SP MD BOT</h1>
+    <p>Dashboard v2.0 — Enter password to continue</p>
+    <input type="password" id="login-pass" placeholder="Dashboard password" onkeydown="if(event.key==='Enter')doLogin()">
+    <button onclick="doLogin()">Login</button>
+    <div class="login-error" id="login-error">Wrong password. Try again.</div>
+  </div>
+</div>
+
+<!-- Sidebar -->
+<div id="sidebar">
+  <div class="logo">
+    <div class="logo-name">SP MD BOT</div>
+    <div class="logo-sub">Dashboard v2.0</div>
+    <div class="status-badge disconnected" id="status-badge"><span class="dot"></span><span id="status-text">Offline</span></div>
+  </div>
+  <nav>
+    <div class="nav-item active" data-page="overview" onclick="showPage('overview',this)"><span class="nav-icon">📊</span><span>Overview</span></div>
+    <div class="nav-item" data-page="groups" onclick="showPage('groups',this)"><span class="nav-icon">👥</span><span>Groups</span></div>
+    <div class="nav-item" data-page="ai" onclick="showPage('ai',this)"><span class="nav-icon">🤖</span><span>AI Config</span></div>
+    <div class="nav-item" data-page="broadcast" onclick="showPage('broadcast',this)"><span class="nav-icon">📢</span><span>Broadcast</span></div>
+    <div class="nav-item" data-page="commands" onclick="showPage('commands',this)"><span class="nav-icon">⚡</span><span>Commands</span></div>
+    <div class="nav-item" data-page="logs" onclick="showPage('logs',this)"><span class="nav-icon">📜</span><span>Logs</span></div>
+  </nav>
+  <div class="sidebar-footer">SP MD BOT © 2025</div>
+</div>
+
+<!-- Main -->
+<div id="main">
+
+  <!-- OVERVIEW -->
+  <div class="page active" id="page-overview">
+    <div class="page-header">
+      <span class="page-title">Overview</span>
+      <div class="mode-pills">
+        <button class="mode-pill active" id="pill-normal" onclick="setGlobalMode('normal')">Normal</button>
+        <button class="mode-pill" id="pill-ai" onclick="setGlobalMode('ai')">AI Agent</button>
+      </div>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="metric-label">Groups</div><div class="metric-val" id="m-groups">—</div><div class="metric-sub">joined</div></div>
+      <div class="metric"><div class="metric-label">AI Mode</div><div class="metric-val" id="m-ai" style="font-size:18px;">OFF</div><div class="metric-sub" id="m-model">—</div></div>
+      <div class="metric"><div class="metric-label">Link Delete</div><div class="metric-val" id="m-linkdel" style="font-size:18px;">OFF</div><div class="metric-sub">auto protection</div></div>
+      <div class="metric"><div class="metric-label">Status</div><div class="metric-val" id="m-status" style="font-size:18px;color:var(--red);">OFFLINE</div><div class="metric-sub">connection</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Bot Controls</div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">Auto Link Delete</div><div class="sublabel">Remove group/invite links from chats</div></div><label class="toggle"><input type="checkbox" id="tog-linkdel" onchange="toggleSetting('linkdel',this.checked)"><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">AI Agent Mode</div><div class="sublabel">Respond to messages using AI</div></div><label class="toggle"><input type="checkbox" id="tog-ai" onchange="toggleSetting('ai',this.checked)"><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">Anti-Spam</div><div class="sublabel">Detect and warn spammers</div></div><label class="toggle"><input type="checkbox" id="tog-antispam" onchange="toggleSetting('antispam',this.checked)"><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">Welcome Messages</div><div class="sublabel">Greet new group members</div></div><label class="toggle"><input type="checkbox" id="tog-welcome" onchange="toggleSetting('welcome',this.checked)"><span class="tog-bg"></span></label></div>
+    </div>
+  </div>
+
+  <!-- GROUPS -->
+  <div class="page" id="page-groups">
+    <div class="page-header">
+      <span class="page-title">Groups</span>
+      <button class="btn btn-primary btn-sm" onclick="loadGroups()">↻ Refresh</button>
+    </div>
+    <div class="card">
+      <div class="card-title">Link Delete Settings</div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">wa.me invite links</div><div class="sublabel">WhatsApp short invite URLs</div></div><label class="toggle"><input type="checkbox" id="tog-wainvite" checked><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">chat.whatsapp.com links</div><div class="sublabel">Standard group invite links</div></div><label class="toggle"><input type="checkbox" id="tog-chatwa" checked><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">All external URLs</div><div class="sublabel">Any http/https link</div></div><label class="toggle"><input type="checkbox" id="tog-allurls"><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">Exempt group admins</div><div class="sublabel">Admins can post links freely</div></div><label class="toggle"><input type="checkbox" id="tog-exemptadmin" checked><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">Warn before delete</div><div class="sublabel">Send warning message to user</div></div><label class="toggle"><input type="checkbox" id="tog-warn" checked><span class="tog-bg"></span></label></div>
+      <div style="margin-top:12px;display:flex;justify-content:flex-end;"><button class="btn btn-primary btn-sm" onclick="saveLinkSettings()">Save Settings</button></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Joined Groups</div>
+      <div id="groups-list"><div style="color:var(--text2);font-size:13px;">Loading groups...</div></div>
+    </div>
+  </div>
+
+  <!-- AI CONFIG -->
+  <div class="page" id="page-ai">
+    <div class="page-header">
+      <span class="page-title">AI Configuration</span>
+      <div class="mode-pills">
+        <button class="mode-pill active" id="ai-pill-off" onclick="setAiEnabled(false)">Off</button>
+        <button class="mode-pill" id="ai-pill-on" onclick="setAiEnabled(true)">Active</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Model</div>
+      <div class="form-group">
+        <label class="form-label">Provider</label>
+        <select id="ai-provider" onchange="updateModelList()">
+          <option value="anthropic">Anthropic (Claude)</option>
+          <option value="google">Google (Gemini)</option>
+          <option value="openai">OpenAI (GPT)</option>
+          <option value="deepseek">DeepSeek</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Model</label>
+        <select id="ai-model"></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">API Key</label>
+        <input type="password" id="ai-apikey" placeholder="Paste your API key here">
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Persona & Memory</div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">Memory</div><div class="sublabel">Remember conversation per user</div></div><label class="toggle"><input type="checkbox" id="tog-memory" checked><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">Respond in Groups</div><div class="sublabel">When @mentioned in group chats</div></div><label class="toggle"><input type="checkbox" id="tog-ai-groups" checked><span class="tog-bg"></span></label></div>
+      <div class="toggle-row"><div class="toggle-info"><div class="label">Respond in DMs</div><div class="sublabel">Private message responses</div></div><label class="toggle"><input type="checkbox" id="tog-ai-dms" checked><span class="tog-bg"></span></label></div>
+      <div class="form-group" style="margin-top:14px;">
+        <label class="form-label">System Prompt / Persona</label>
+        <textarea id="ai-system-prompt" rows="4" placeholder="You are SP Bot, a helpful assistant..."></textarea>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-primary btn-sm" onclick="saveAiConfig()">Save All</button>
+        <button class="btn btn-sm" onclick="clearMemory()">Clear Memory</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BROADCAST -->
+  <div class="page" id="page-broadcast">
+    <div class="page-header"><span class="page-title">Broadcast</span></div>
+    <div class="card">
+      <div class="card-title">Select Target Groups</div>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button class="btn btn-sm" onclick="selectAllGroups(true)">Select All</button>
+        <button class="btn btn-sm" onclick="selectAllGroups(false)">Deselect All</button>
+      </div>
+      <div id="broadcast-groups" class="check-group"><div style="color:var(--text2);">Load groups from Groups tab first</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Message</div>
+      <div class="form-group">
+        <textarea id="broadcast-msg" rows="5" placeholder="Type your broadcast message here..."></textarea>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-primary" onclick="sendBroadcast()">📢 Send Now</button>
+        <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+          <span style="font-size:12px;color:var(--text2);">Delay:</span>
+          <input type="range" min="1" max="30" value="5" id="bc-delay" oninput="document.getElementById('bc-delay-val').textContent=this.value+'s'" style="width:100px;">
+          <span id="bc-delay-val" style="font-size:12px;min-width:24px;">5s</span>
+        </div>
+      </div>
+      <div id="broadcast-result" style="margin-top:12px;font-size:12px;color:var(--text2);"></div>
+    </div>
+  </div>
+
+  <!-- COMMANDS -->
+  <div class="page" id="page-commands">
+    <div class="page-header"><span class="page-title">Commands Reference</span></div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-title">Admin Commands</div>
+        <div class="cmd-list">
+          <div class="cmd-item"><span class="cmd-name">!ban</span><span class="cmd-desc">Ban + remove user</span></div>
+          <div class="cmd-item"><span class="cmd-name">!kick</span><span class="cmd-desc">Remove user</span></div>
+          <div class="cmd-item"><span class="cmd-name">!mute</span><span class="cmd-desc">Mute group</span></div>
+          <div class="cmd-item"><span class="cmd-name">!unmute</span><span class="cmd-desc">Unmute group</span></div>
+          <div class="cmd-item"><span class="cmd-name">!warn</span><span class="cmd-desc">Warn user (3 = ban)</span></div>
+          <div class="cmd-item"><span class="cmd-name">!broadcast</span><span class="cmd-desc">Send to all groups</span></div>
+          <div class="cmd-item"><span class="cmd-name">!grouplink</span><span class="cmd-desc">Get invite link</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Owner Commands</div>
+        <div class="cmd-list">
+          <div class="cmd-item"><span class="cmd-name">!aimode on/off</span><span class="cmd-desc">Toggle AI</span></div>
+          <div class="cmd-item"><span class="cmd-name">!aiprompt</span><span class="cmd-desc">Set AI persona</span></div>
+          <div class="cmd-item"><span class="cmd-name">!aimodel</span><span class="cmd-desc">Change AI model</span></div>
+          <div class="cmd-item"><span class="cmd-name">!linkdel on/off</span><span class="cmd-desc">Toggle link delete</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">User Commands</div>
+        <div class="cmd-list">
+          <div class="cmd-item"><span class="cmd-name">!ping</span><span class="cmd-desc">Bot status + latency</span></div>
+          <div class="cmd-item"><span class="cmd-name">!help</span><span class="cmd-desc">Show all commands</span></div>
+          <div class="cmd-item"><span class="cmd-name">!ask</span><span class="cmd-desc">Ask AI a question</span></div>
+          <div class="cmd-item"><span class="cmd-name">!info</span><span class="cmd-desc">Group/chat info</span></div>
+          <div class="cmd-item"><span class="cmd-name">!rules</span><span class="cmd-desc">Group rules</span></div>
+          <div class="cmd-item"><span class="cmd-name">!sticker</span><span class="cmd-desc">Image → sticker</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">AI Models Available</div>
+        <div class="cmd-list">
+          <div class="cmd-item"><span class="cmd-name" style="color:var(--blue);">Claude</span><span class="cmd-desc">Sonnet / Opus / Haiku</span></div>
+          <div class="cmd-item"><span class="cmd-name" style="color:var(--green);">Gemini</span><span class="cmd-desc">2.5 Pro / 2.0 Flash / 1.5 Pro</span></div>
+          <div class="cmd-item"><span class="cmd-name" style="color:var(--amber);">GPT</span><span class="cmd-desc">4o / 4o-mini / 4-turbo</span></div>
+          <div class="cmd-item"><span class="cmd-name" style="color:var(--purple);">DeepSeek</span><span class="cmd-desc">deepseek-chat</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGS -->
+  <div class="page" id="page-logs">
+    <div class="page-header">
+      <span class="page-title">Activity Logs</span>
+      <button class="btn btn-sm" onclick="document.getElementById('log-container').innerHTML=''">Clear</button>
+    </div>
+    <div class="card">
+      <div class="card-title">Live Log</div>
+      <div class="log-container" id="log-container"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+let token = localStorage.getItem('sp-bot-token') || ''
+let allGroups = []
+let socket = null
+
+// ── Auth ────────────────────────────────────────────────────
+function doLogin() {
+  const pass = document.getElementById('login-pass').value
+  fetch('/api/login', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ password: pass }) })
+    .then(r => r.json())
+    .then(d => {
+      if (d.success) {
+        token = d.token
+        localStorage.setItem('sp-bot-token', token)
+        document.getElementById('login-screen').style.display = 'none'
+        init()
+      } else {
+        document.getElementById('login-error').style.display = 'block'
+      }
+    })
+}
+
+// Auto-login if token saved
+if (token) {
+  fetch('/api/status', { headers: {'x-dashboard-token': token} })
+    .then(r => { if (r.ok) { document.getElementById('login-screen').style.display = 'none'; init() } })
+    .catch(() => {})
+}
+
+// ── Init ────────────────────────────────────────────────────
+function init() {
+  loadStatus()
+  loadConfig()
+  loadGroups()
+  connectSocket()
+}
+
+function connectSocket() {
+  socket = io()
+  socket.on('log', addLogEntry)
+  socket.on('logs', (entries) => entries.forEach(addLogEntry))
+}
+
+// ── API helpers ─────────────────────────────────────────────
+const api = {
+  get: (url) => fetch(url, { headers: { 'x-dashboard-token': token } }).then(r => r.json()),
+  post: (url, data) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-dashboard-token': token }, body: JSON.stringify(data) }).then(r => r.json())
+}
+
+// ── Load data ────────────────────────────────────────────────
+async function loadStatus() {
+  const d = await api.get('/api/status')
+  const badge = document.getElementById('status-badge')
+  const txt = document.getElementById('status-text')
+  if (d.connected) {
+    badge.className = 'status-badge connected'
+    txt.textContent = 'Online'
+    document.getElementById('m-status').textContent = 'ONLINE'
+    document.getElementById('m-status').style.color = 'var(--green)'
+  } else {
+    badge.className = 'status-badge disconnected'
+    txt.textContent = 'Offline'
+    document.getElementById('m-status').textContent = 'OFFLINE'
+    document.getElementById('m-status').style.color = 'var(--red)'
+  }
+  document.getElementById('m-ai').textContent = d.aiEnabled ? 'ON' : 'OFF'
+  document.getElementById('m-ai').style.color = d.aiEnabled ? 'var(--green)' : 'var(--red)'
+  document.getElementById('m-model').textContent = d.aiModel || '—'
+  document.getElementById('m-linkdel').textContent = d.linkDelete ? 'ON' : 'OFF'
+  document.getElementById('m-linkdel').style.color = d.linkDelete ? 'var(--green)' : 'var(--red)'
+
+  // Sync toggles
+  document.getElementById('tog-ai').checked = d.aiEnabled
+  document.getElementById('tog-linkdel').checked = d.linkDelete
+
+  // AI page pill
+  document.getElementById('ai-pill-off').classList.toggle('active', !d.aiEnabled)
+  document.getElementById('ai-pill-on').classList.toggle('active', d.aiEnabled)
+  document.getElementById('pill-normal').classList.toggle('active', !d.aiEnabled)
+  document.getElementById('pill-ai').classList.toggle('active', d.aiEnabled)
+}
+
+async function loadConfig() {
+  const cfg = await api.get('/api/config')
+  if (!cfg) return
+
+  // AI config
+  document.getElementById('ai-provider').value = cfg.ai?.provider || 'anthropic'
+  updateModelList()
+  setTimeout(() => {
+    if (cfg.ai?.model) document.getElementById('ai-model').value = cfg.ai.model
+  }, 50)
+  document.getElementById('ai-system-prompt').value = cfg.ai?.systemPrompt || ''
+  document.getElementById('tog-memory').checked = cfg.ai?.memoryEnabled !== false
+  document.getElementById('tog-ai-groups').checked = cfg.ai?.respondInGroups !== false
+  document.getElementById('tog-ai-dms').checked = cfg.ai?.respondInDMs !== false
+
+  // Link delete
+  const ld = cfg.groups?.linkDelete
+  if (ld) {
+    document.getElementById('tog-wainvite').checked = ld.deleteWaLinks !== false
+    document.getElementById('tog-chatwa').checked = ld.deleteChatLinks !== false
+    document.getElementById('tog-allurls').checked = ld.deleteAllUrls === true
+    document.getElementById('tog-exemptadmin').checked = ld.exemptAdmins !== false
+    document.getElementById('tog-warn').checked = ld.warnBeforeDelete !== false
+  }
+
+  // Anti-spam + welcome
+  document.getElementById('tog-antispam').checked = cfg.groups?.antiSpam?.enabled !== false
+  document.getElementById('tog-welcome').checked = cfg.groups?.welcome?.enabled === true
+}
+
+async function loadGroups() {
+  const groups = await api.get('/api/groups')
+  allGroups = groups
+  document.getElementById('m-groups').textContent = groups.length
+
+  // Groups tab
+  const list = document.getElementById('groups-list')
+  if (!groups.length) {
+    list.innerHTML = '<div style="color:var(--text2);font-size:13px;">No groups found. Make sure bot is connected.</div>'
+    return
+  }
+  list.innerHTML = groups.map(g => `
+    <div class="group-item">
+      <div class="group-avatar">${g.name.charAt(0).toUpperCase()}</div>
+      <div style="flex:1">
+        <div class="group-name">${g.name}</div>
+        <div class="group-meta">${g.participants} members · ${g.id}</div>
+      </div>
+      <span class="badge badge-green">Active</span>
+    </div>
+  `).join('')
+
+  // Broadcast groups
+  const bcList = document.getElementById('broadcast-groups')
+  bcList.innerHTML = groups.map(g => `
+    <label class="check-label" data-jid="${g.id}">
+      <input type="checkbox" value="${g.id}"> ${g.name} <span style="color:var(--text3);font-size:11px;">(${g.participants})</span>
+    </label>
+  `).join('')
+}
+
+// ── Toggles & Actions ────────────────────────────────────────
+async function toggleSetting(key, value) {
+  if (key === 'ai') {
+    await api.post('/api/ai/toggle', { enabled: value })
+    loadStatus()
+    toast(value ? '✅ AI mode ON' : '❌ AI mode OFF')
+  } else if (key === 'linkdel') {
+    await api.post('/api/config', { section: 'groups', data: { linkDelete: { enabled: value } } })
+    loadStatus()
+    toast(value ? '✅ Link delete ON' : '❌ Link delete OFF')
+  }
+  // antispam / welcome - update in config
+}
+
+async function setGlobalMode(mode) {
+  document.getElementById('pill-normal').classList.toggle('active', mode === 'normal')
+  document.getElementById('pill-ai').classList.toggle('active', mode === 'ai')
+  const enabled = mode === 'ai'
+  document.getElementById('tog-ai').checked = enabled
+  await api.post('/api/ai/toggle', { enabled })
+  loadStatus()
+  toast(enabled ? '🤖 AI Agent mode ON' : '💬 Normal mode ON')
+}
+
+async function setAiEnabled(val) {
+  document.getElementById('ai-pill-off').classList.toggle('active', !val)
+  document.getElementById('ai-pill-on').classList.toggle('active', val)
+  await api.post('/api/ai/toggle', { enabled: val })
+  loadStatus()
+  toast(val ? '🤖 AI mode activated' : '❌ AI mode deactivated')
+}
+
+async function saveAiConfig() {
+  const data = {
+    model: document.getElementById('ai-model').value,
+    provider: document.getElementById('ai-provider').value,
+    systemPrompt: document.getElementById('ai-system-prompt').value,
+    memoryEnabled: document.getElementById('tog-memory').checked,
+    respondInGroups: document.getElementById('tog-ai-groups').checked,
+    respondInDMs: document.getElementById('tog-ai-dms').checked
+  }
+  await api.post('/api/ai/config', data)
+  loadStatus()
+  toast('✅ AI config saved!')
+}
+
+async function clearMemory() {
+  await api.post('/api/ai/clear-memory', {})
+  toast('🧹 AI memory cleared')
+}
+
+async function saveLinkSettings() {
+  const data = {
+    linkDelete: {
+      deleteWaLinks: document.getElementById('tog-wainvite').checked,
+      deleteChatLinks: document.getElementById('tog-chatwa').checked,
+      deleteAllUrls: document.getElementById('tog-allurls').checked,
+      exemptAdmins: document.getElementById('tog-exemptadmin').checked,
+      warnBeforeDelete: document.getElementById('tog-warn').checked
+    }
+  }
+  await api.post('/api/config', { section: 'groups', data })
+  toast('✅ Link settings saved!')
+}
+
+async function sendBroadcast() {
+  const msg = document.getElementById('broadcast-msg').value.trim()
+  if (!msg) return toast('❌ Enter a message first')
+
+  const selected = [...document.querySelectorAll('#broadcast-groups input:checked')].map(el => el.value)
+  if (!selected.length) return toast('❌ Select at least one group')
+
+  const delay = parseInt(document.getElementById('bc-delay').value) * 1000
+  document.getElementById('broadcast-result').textContent = `Sending to ${selected.length} groups...`
+
+  const result = await api.post('/api/broadcast', { message: msg, groups: selected })
+  document.getElementById('broadcast-result').textContent = `✅ Done! Success: ${result.success} / Failed: ${result.failed}`
+  toast(`📢 Broadcast complete! ${result.success} sent`)
+}
+
+function selectAllGroups(val) {
+  document.querySelectorAll('#broadcast-groups input[type=checkbox]').forEach(el => el.checked = val)
+}
+
+// ── Model lists ──────────────────────────────────────────────
+const modelsByProvider = {
+  anthropic: ['claude-sonnet-4-20250514','claude-opus-4-20250514','claude-haiku-4-5'],
+  google: ['gemini-2.5-pro','gemini-2.0-flash','gemini-1.5-pro'],
+  openai: ['gpt-4o','gpt-4o-mini','gpt-4-turbo'],
+  deepseek: ['deepseek-chat','deepseek-reasoner']
+}
+
+function updateModelList() {
+  const provider = document.getElementById('ai-provider').value
+  const models = modelsByProvider[provider] || []
+  const sel = document.getElementById('ai-model')
+  sel.innerHTML = models.map(m => `<option value="${m}">${m}</option>`).join('')
+}
+
+// ── Navigation ───────────────────────────────────────────────
+function showPage(name, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'))
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'))
+  document.getElementById('page-' + name).classList.add('active')
+  el.classList.add('active')
+}
+
+// ── Logs ─────────────────────────────────────────────────────
+function addLogEntry(entry) {
+  const container = document.getElementById('log-container')
+  const div = document.createElement('div')
+  div.className = 'log-entry'
+  div.innerHTML = `<span class="log-ts">${entry.time}</span><span class="log-type ${entry.type}">[${entry.type.toUpperCase()}]</span><span class="log-msg">${entry.message}</span>`
+  container.insertBefore(div, container.firstChild)
+  if (container.children.length > 200) container.removeChild(container.lastChild)
+}
+
+// ── Toast ─────────────────────────────────────────────────────
+function toast(msg) {
+  const el = document.getElementById('toast')
+  el.textContent = msg
+  el.classList.add('show')
+  setTimeout(() => el.classList.remove('show'), 2500)
+}
+
+// Refresh status every 30s
+setInterval(loadStatus, 30000)
+updateModelList()
+</script>
+</body>
+</html>
